@@ -962,12 +962,15 @@ def sha(path):
 
 
 def scenario_installers(r, ctx):
-    """No game: fake game folders (3.290.1 and 3.280.0, one with another mod and its loader), the
+    """No game: fake game folders (including 3.300.1 and an unsupported version), the
     Windows installer (and the Linux one through WSL, if there is one): the right build goes in,
     the other mod stays, uninstall puts the folder back as it was."""
     stage = ctx["stage"]
     root = os.path.join(ctx["results"], "installers")
-    for version, folder in (("3.290.1", "files"), ("3.280.0", "files-3.280")):
+    cases = (("3.290.1", "files", False), ("3.280.0", "files-3.280", False),
+             ("3.300.1", "files", False), ("3.310.0", "files", True))
+    warning = "there's no HITMAN Co-op build"
+    for version, folder, warned in cases:
         game = os.path.join(root, "win-" + version, "HITMAN 3")
         retail = fake_game(game, version, os.path.join(stage, "files", "ZHMModSDK.dll"))
         # Someone else's mod and mod loader there already.
@@ -982,6 +985,7 @@ def scenario_installers(r, ctx):
         r.check(f"installers: Windows, game {version}: the {folder} build goes in", out.returncode == 0 and sha(os.path.join(retail, "ZHMModSDK.dll")) == ours and
                 sha(os.path.join(retail, "mods", "HitmanCoop.dll")) == sha(os.path.join(stage, folder, "mods", "HitmanCoop.dll")),
                 (out.stdout + out.stderr).strip().splitlines()[-1:] if out.returncode else "")
+        r.check(f"installers: Windows, game {version}: compatibility warning matches", (warning in out.stdout) == warned)
         ini = open(os.path.join(retail, "mods.ini")).read()
         r.check(f"installers: Windows, game {version}: the other mod is kept on", "[Other]" in ini and "[HitmanCoop]" in ini, ini.replace("\n", " "))
         out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(stage, "installer.ps1"),
@@ -996,7 +1000,7 @@ def scenario_installers(r, ctx):
     if not os.path.exists(setup):
         r.note("installers: no HitmanCoop-Setup.exe in the stage")
     else:
-        for version, folder in (("3.290.1", "files"), ("3.280.0", "files-3.280")):
+        for version, folder, warned in cases:
             game = os.path.join(root, "setup-" + version, "HITMAN 3")
             retail = fake_game(game, version, os.path.join(stage, "files", "ZHMModSDK.dll"))
             os.makedirs(os.path.join(retail, "mods"), exist_ok=True)
@@ -1015,7 +1019,9 @@ def scenario_installers(r, ctx):
                 return subprocess.run([setup, "--silent", "--game", game, "--log", log, *extra], capture_output=True, text=True, timeout=180)
 
             out = run()
-            said = open(log, encoding="utf-8", errors="replace").read().strip().splitlines()[-1:] if os.path.exists(log) else []
+            logged = open(log, encoding="utf-8", errors="replace").read() if os.path.exists(log) else ""
+            r.check(f"installers: setup, game {version}: compatibility warning matches", (warning in logged) == warned)
+            said = logged.strip().splitlines()[-1:]
             r.check(f"installers: setup, game {version}: the {folder} build goes in", out.returncode == 0 and
                     sha(os.path.join(retail, "ZHMModSDK.dll")) == sha(os.path.join(stage, folder, "ZHMModSDK.dll")) and
                     sha(os.path.join(retail, "mods", "HitmanCoop.dll")) == sha(os.path.join(stage, folder, "mods", "HitmanCoop.dll")), said)
@@ -1053,7 +1059,7 @@ def scenario_installers(r, ctx):
         p = os.path.abspath(path).replace("\\", "/")
         return "/mnt/" + p[0].lower() + p[2:]
 
-    for version, folder in (("3.290.1", "files"), ("3.280.0", "files-3.280")):
+    for version, folder, warned in cases:
         game = os.path.join(root, "linux-" + version, "HITMAN 3")
         retail = fake_game(game, version, os.path.join(stage, "files", "ZHMModSDK.dll"))
         out = subprocess.run([wsl, "bash", linux(os.path.join(stage, "installer.sh")), "--game", linux(game), "--quiet", "--no-firewall"],
@@ -1061,6 +1067,7 @@ def scenario_installers(r, ctx):
         ours = sha(os.path.join(stage, folder, "ZHMModSDK.dll"))
         r.check(f"installers: Linux, game {version}: the {folder} build goes in", out.returncode == 0 and sha(os.path.join(retail, "ZHMModSDK.dll")) == ours,
                 (out.stdout + out.stderr).strip().splitlines()[-2:])
+        r.check(f"installers: Linux, game {version}: compatibility warning matches", (warning in out.stdout) == warned)
         out = subprocess.run([wsl, "bash", linux(os.path.join(stage, "installer.sh")), "--game", linux(game), "--uninstall", "--quiet", "--no-firewall"],
                              capture_output=True, text=True, timeout=180)
         left = sorted(os.path.relpath(os.path.join(d, n), retail) for d, _, fs in os.walk(retail) for n in fs)

@@ -275,7 +275,7 @@ function Install-Mod([string]$Game) {
     $Build = if ($Payload -like "*files-3.280") { "3.280" } else { "3.290" }
     Say "Installing the HITMAN Co-op build for game $Build.x."
 
-    if ($Info.Version -notlike "$Build*") {
+    if ($Info.Version -notlike "$Build.*" -and -not ($Build -eq "3.290" -and $Info.Version -like "3.300.*")) {
         Say "Note: there's no HITMAN Co-op build for game $($Info.Version) yet; the $Build one is installed. Co-op stays off in the game (it says so) until you update the game; the game itself runs normally."
     }
 

@@ -697,7 +697,7 @@ install_mod() {
         Die "The installer's 'files' folder is missing. Extract the whole archive before running installer.sh."
 
     Say "Installing the HITMAN Co-op build for game $build.x."
-    if [[ $version != "$build"* ]]; then
+    if [[ $version != "$build".* && ! ( $build == 3.290 && $version == 3.300.* ) ]]; then
         Say "Note: there's no HITMAN Co-op build for game $version yet; the $build one is installed. Co-op stays off in the game (it says so) until you update the game; the game itself runs normally."
     fi
 
